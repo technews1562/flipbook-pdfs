@@ -151,6 +151,8 @@ a {
 
 .fv-brand-badge {
   display: flex;
+  text-decoration: none;
+  white-space: nowrap;
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
@@ -1244,4 +1246,29 @@ a {
   .fv-mobile-grid {
     grid-template-columns: repeat(3, 1fr);
   }
+}
+
+/* Free-plan "Made with FlipView" promo pill */
+.fv-made-with {
+  position: fixed;
+  left: 16px;
+  bottom: 84px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: #0f172a;
+  color: #ffffff;
+  border-radius: var(--fv-radius-full);
+  font-size: 0.8rem;
+  text-decoration: none;
+  box-shadow: var(--fv-shadow-lg);
+  opacity: 0.92;
+}
+.fv-made-with:hover { opacity: 1; }
+.fv-made-with__cta { color: #93c5fd; font-weight: 600; }
+@media (max-width: 640px) {
+  .fv-made-with { left: 50%; transform: translateX(-50%); bottom: 76px; font-size: 0.74rem; }
+  .fv-made-with__cta { display: none; }
 }

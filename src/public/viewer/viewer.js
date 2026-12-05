@@ -49,6 +49,7 @@
     el.docTitle = document.getElementById('fvDocTitle');
     el.categoryPill = document.getElementById('fvCategoryPill');
     el.brandBadge = document.getElementById('fvBrandBadge');
+    el.madeWith = document.getElementById('fvMadeWith');
     el.stage = document.getElementById('fvStage');
     el.viewport = document.getElementById('fvViewport');
     el.bookContainer = document.getElementById('fvBookContainer');
@@ -461,6 +462,9 @@
 
     if (el.brandBadge) {
       el.brandBadge.style.display = publicationData.hasBranding ? 'flex' : 'none';
+    }
+    if (el.madeWith) {
+      el.madeWith.style.display = publicationData.hasBranding ? 'flex' : 'none';
     }
 
     const isDownloadAllowed = publicationData.downloadEnabled !== false && 

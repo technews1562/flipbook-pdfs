@@ -22,12 +22,12 @@
     <header class="fv-header">
       <div class="fv-header__left">
         <!-- Subtle FlipView Brand Badge -->
-        <div class="fv-brand-badge" id="fvBrandBadge" title="Powered by FlipView Cloud">
+        <a class="fv-brand-badge" id="fvBrandBadge" href="https://apps.microsoft.com/detail/9NZR99S63RTB?cid=viewer-badge" target="_blank" rel="noopener" title="Made with FlipView. Create your own flipbook free on Windows">
           <svg viewBox="0 0 24 24">
             <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm2 0v12h12V6H6zm2 2h8v2H8V8zm0 4h8v2H8v-2z"/>
           </svg>
-          <span>FlipView</span>
-        </div>
+          <span>Made with FlipView</span>
+        </a>
 
         <div class="fv-doc-info">
           <h1 class="fv-doc-title" id="fvDocTitle">Loading Publication...</h1>
@@ -296,6 +296,11 @@
         </div>
       </div>
     </div>
+
+    <!-- Free-plan promo pill (hidden for paid publications) -->
+    <a class="fv-made-with" id="fvMadeWith" href="https://apps.microsoft.com/detail/9NZR99S63RTB?cid=viewer-badge" target="_blank" rel="noopener" style="display:none;">
+      <strong>Made with FlipView</strong><span class="fv-made-with__cta">Create your own flipbook free &rarr;</span>
+    </a>
 
     <!-- Global Toast Notification -->
     <div class="fv-toast" id="fvToast">Notice</div>
