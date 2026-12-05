@@ -69,9 +69,14 @@ class AuthService {
     const { password_hash, ...safeUser } = user;
     // Attach plan details
     const plan = db.getPlanById(safeUser.plan_id);
+    const { getTrialInfo } = require('../../middleware/planValidator');
+    const trial = getTrialInfo(safeUser);
     return {
       ...safeUser,
-      plan: plan || null
+      plan: plan || null,
+      trial_active: trial.inTrial,
+      trial_ends_at: trial.inTrial ? trial.endsAt : null,
+      trial_publication_limit: trial.inTrial ? trial.publicationLimit : null
     };
   }
 
@@ -395,7 +400,17 @@ class AuthService {
       store_product_id: isActive ? productKey : (user.store_product_id || ''),
       subscription_status: isActive ? 'ACTIVE' : 'EXPIRED',
       subscription_source: 'store',
-      subscription_synced_at: new Date().toISOString()
+      subscription_synced_at: new Date().toISOString(),
+      // Start of this subscription (used for the free-trial window). Kept across
+      // re-syncs of the same active product so the trial cannot be restarted.
+      subscription_started_at: isActive
+        ? ((user.subscription_status === 'ACTIVE' && String(user.store_product_id || '').toUpperCase() === productKey && user.subscription_started_at)
+            || user.trial_started_at_by_product?.[productKey]
+            || new Date().toISOString())
+        : (user.subscription_started_at || null),
+      trial_started_at_by_product: isActive
+        ? { ...(user.trial_started_at_by_product || {}), [productKey]: (user.trial_started_at_by_product || {})[productKey] || new Date().toISOString() }
+        : (user.trial_started_at_by_product || {})
     });
 
     return {

@@ -8,6 +8,34 @@ function getUserPlan(user) {
   return db.getPlanById(user.plan_id);
 }
 
+// Free-trial rules. The Store does not reliably report whether an add-on license is
+// in its trial, so the trial is modelled as the first TRIAL_DAYS after an account's
+// subscription to a trial-enabled product starts (the Store always begins an
+// eligible purchase with the trial).
+const TRIAL_PRODUCT_IDS = ['9PMKF68672HQ']; // Pro Annual
+const TRIAL_DAYS = 7;
+const TRIAL_PUBLICATION_LIMIT = 5;
+
+function getTrialInfo(user) {
+  if (!user || user.subscription_status !== 'ACTIVE' || !user.subscription_started_at) return { inTrial: false };
+  if (!TRIAL_PRODUCT_IDS.includes(String(user.store_product_id || '').toUpperCase())) return { inTrial: false };
+  const started = Date.parse(user.subscription_started_at);
+  if (Number.isNaN(started)) return { inTrial: false };
+  const endsAt = started + TRIAL_DAYS * 24 * 60 * 60 * 1000;
+  if (Date.now() >= endsAt) return { inTrial: false };
+  return { inTrial: true, endsAt: new Date(endsAt).toISOString(), publicationLimit: TRIAL_PUBLICATION_LIMIT };
+}
+
+/**
+ * Effective max publications for a user, including the trial cap.
+ */
+function getEffectiveMaxPublications(user, plan) {
+  const max = plan.max_publications;
+  const trial = getTrialInfo(user);
+  if (!trial.inTrial) return max;
+  return max === -1 ? trial.publicationLimit : Math.min(max, trial.publicationLimit);
+}
+
 /**
  * Middleware: Check if user has reached their maximum allowed active publications
  */
@@ -116,6 +144,9 @@ function requirePlanFeature(featureKey) {
 
 module.exports = {
   getUserPlan,
+  getTrialInfo,
+  getEffectiveMaxPublications,
+  TRIAL_PUBLICATION_LIMIT,
   checkPublicationLimit,
   checkStorageQuota,
   checkPdfSizeLimit,

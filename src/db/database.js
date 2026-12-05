@@ -710,7 +710,12 @@ module.exports = {
     if (sqliteDb) {
       try {
         const row = sqliteDb.prepare('SELECT * FROM users WHERE id = ?').get(id);
-        if (row) return row;
+        if (row) {
+          // SQLite holds the core columns; subscription/trial fields live on the
+          // in-memory record (persisted to the R2 users catalog), so merge them.
+          const mem = usersStore.find(u => u.id === id);
+          return mem ? { ...mem, ...row } : row;
+        }
       } catch (e) {}
     }
     return usersStore.find(u => u.id === id) || null;

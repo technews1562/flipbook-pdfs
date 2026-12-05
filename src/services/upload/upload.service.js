@@ -6,7 +6,7 @@ const config = require('../../config');
 const db = require('../../db/database');
 const storageService = require('../storage/storage.service');
 const pdfService = require('../pdf/pdf.service');
-const { getUserPlan } = require('../../middleware/planValidator');
+const { getUserPlan, getTrialInfo, getEffectiveMaxPublications } = require('../../middleware/planValidator');
 
 class UploadService {
   constructor() {
@@ -115,7 +115,15 @@ class UploadService {
 
     if (!isAdmin) {
       // 1. Publication count limit
-      if (plan.max_publications !== -1 && (user.publication_count || 0) >= plan.max_publications) {
+      const trial = getTrialInfo(user);
+      const maxPublications = getEffectiveMaxPublications(user, plan);
+      if (trial.inTrial && (user.publication_count || 0) >= maxPublications) {
+        const err = new Error(`Your free trial includes ${maxPublications} flipbooks. Full ${plan.name} access (up to ${plan.max_publications} flipbooks) unlocks when your trial converts to a paid subscription on ${trial.endsAt.slice(0, 10)}.`);
+        err.code = 'TRIAL_PUBLICATION_LIMIT_REACHED';
+        err.status = 403;
+        throw err;
+      }
+      if (maxPublications !== -1 && (user.publication_count || 0) >= maxPublications) {
         const err = new Error(`You have reached your limit of ${plan.max_publications} publications on the ${plan.name} plan. Please upgrade to Pro for higher limits.`);
         err.code = 'PUBLICATION_LIMIT_REACHED';
         err.status = 403;
