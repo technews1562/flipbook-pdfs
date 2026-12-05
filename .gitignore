@@ -16,3 +16,22 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+
+# --- Flipview safety rules (added by Claude) ---
+.env
+.env.*
+!.env.example
+*.pfx
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+data/
+data_backup_*/
+node_modules/
+[Bb]in/
+[Oo]bj/
+AppPackages/
+BundleArtifacts/
+scratch/
+*.log
