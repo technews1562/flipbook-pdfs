@@ -87,7 +87,7 @@ const SYSTEM_ADMIN_ID = 'usr_system_admin';
 const masterAdminMemory = {
   id: SYSTEM_ADMIN_ID,
   email: config.adminEmail || 'technews1562@gmail.com',
-  password_hash: config.adminPasswordHash || '$2b$10$rW/1PMH0EdHVU/xmJPANXefL2tJi1QFy0e3MDLlzRFqV2bmcegnW6', // bcrypt for 'Admin@4916'
+  password_hash: config.adminPasswordHash || '!disabled', // set ADMIN_PASSWORD_HASH to enable password sign-in
   full_name: 'FlipView Master Admin',
   avatar_url: '',
   role: 'ADMIN',
@@ -594,7 +594,7 @@ try {
   const masterAdminUser = {
     id: SYSTEM_ADMIN_ID,
     email: config.adminEmail || 'technews1562@gmail.com',
-    password_hash: config.adminPasswordHash || '$2b$10$rW/1PMH0EdHVU/xmJPANXefL2tJi1QFy0e3MDLlzRFqV2bmcegnW6', // bcrypt for 'Admin@4916'
+    password_hash: config.adminPasswordHash || '!disabled', // set ADMIN_PASSWORD_HASH to enable password sign-in
     full_name: 'FlipView Master Admin',
     avatar_url: '',
     role: 'ADMIN',

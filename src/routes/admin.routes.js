@@ -206,6 +206,7 @@ router.patch('/users/:userId', async (req, res) => {
         });
       }
       updates.plan_id = plan_id.toLowerCase();
+      updates.subscription_source = 'admin';
     }
 
     if (role !== undefined) {

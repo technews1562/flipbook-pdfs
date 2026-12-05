@@ -1,5 +1,16 @@
 const path = require('path');
 require('dotenv').config();
+const crypto = require('crypto');
+
+// Secrets must come from the environment. When one is missing we fall back to a
+// random per-process value (never a value committed to this public repo).
+function secretFromEnv(name) {
+  const v = process.env[name];
+  if (v) return v;
+  console.warn(`[config] ${name} is not set; using a random per-process value.`);
+  return crypto.randomBytes(48).toString('hex');
+}
+
 
 module.exports = {
   port: parseInt(process.env.PORT, 10) || 8080,
@@ -55,12 +66,13 @@ module.exports = {
   // Admin Security
   adminApiKey: process.env.ADMIN_API_KEY || '',
   adminEmail: process.env.ADMIN_EMAIL || 'technews1562@gmail.com',
-  adminPasswordHash: process.env.ADMIN_PASSWORD_HASH || '$2b$10$rW/1PMH0EdHVU/xmJPANXefL2tJi1QFy0e3MDLlzRFqV2bmcegnW6',
+  // No default: without ADMIN_PASSWORD_HASH, password sign-in for the master admin is disabled.
+  adminPasswordHash: process.env.ADMIN_PASSWORD_HASH || '',
 
   // JWT Authentication
   jwt: {
-    secret: process.env.JWT_SECRET || 'flipview-jwt-secret-key-2026-production',
-    refreshSecret: process.env.JWT_REFRESH_SECRET || 'flipview-jwt-refresh-secret-key-2026-production',
+    secret: secretFromEnv('JWT_SECRET'),
+    refreshSecret: secretFromEnv('JWT_REFRESH_SECRET'),
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
     refreshExpiresInDays: parseInt(process.env.JWT_REFRESH_EXPIRES_DAYS, 10) || 30
   },

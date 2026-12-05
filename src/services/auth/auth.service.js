@@ -357,7 +357,34 @@ class AuthService {
       throw new Error('User account not found.');
     }
 
-    const targetPlanId = isActive ? (planId || 'free').toLowerCase() : 'free';
+    // The plan is derived from the Microsoft Store product ID, never trusted from
+    // the client's plan_id. Unknown products cannot upgrade an account.
+    // TODO: verify ownership server-side with the Microsoft Store collections API
+    // (needs an Azure AD app linked in Partner Center) before granting a paid plan.
+    const STORE_PRODUCT_PLANS = {
+      '9PJM98H7ZRS0': 'pro',      // Pro monthly
+      '9PMKF68672HQ': 'pro',      // Pro annual
+      '9P4QLHD0XX2H': 'business', // Business monthly
+      '9PBX2GL0CPLG': 'business'  // Business annual
+    };
+    const productKey = String(storeProductId || '').trim().toUpperCase();
+    const productPlan = STORE_PRODUCT_PLANS[productKey];
+
+    if (isActive && !productPlan) {
+      const err = new Error('Unknown Microsoft Store product. Subscription could not be synchronized.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (isActive && planId && String(planId).toLowerCase() !== productPlan) {
+      console.warn(`[auth] sync-subscription plan mismatch for user ${userId}: client sent ${planId}, product maps to ${productPlan}`);
+    }
+
+    // An admin-assigned plan is not downgraded by a missing Store license.
+    if (!isActive && user.subscription_source === 'admin') {
+      return { user: this.sanitizeUser(user), plan: db.getPlanById(user.plan_id || 'free'), message: 'Plan is managed by an administrator.' };
+    }
+
+    const targetPlanId = isActive ? productPlan : 'free';
     const plan = db.getPlanById(targetPlanId);
     if (!plan) {
       throw new Error(`Plan '${targetPlanId}' not found.`);
@@ -365,8 +392,10 @@ class AuthService {
 
     const updatedUser = db.updateUser(userId, {
       plan_id: plan.id,
-      store_product_id: storeProductId || user.store_product_id || '',
-      subscription_status: isActive ? 'ACTIVE' : 'EXPIRED'
+      store_product_id: isActive ? productKey : (user.store_product_id || ''),
+      subscription_status: isActive ? 'ACTIVE' : 'EXPIRED',
+      subscription_source: 'store',
+      subscription_synced_at: new Date().toISOString()
     });
 
     return {
