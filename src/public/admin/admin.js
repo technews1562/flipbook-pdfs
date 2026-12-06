@@ -489,6 +489,13 @@
       let planBadge = '<span class="badge" style="background:rgba(148,163,184,0.15); color:#94a3b8;">FREE</span>';
       if (planTier === 'pro') planBadge = '<span class="badge badge-primary">PRO</span>';
       if (planTier === 'business') planBadge = '<span class="badge badge-warning">BUSINESS</span>';
+      // Store trial window (first 7 days of the account's first subscription) and paid extra flipbooks
+      const trialStart = u.trial_started_at || u.subscription_started_at;
+      if (planTier !== 'free' && u.subscription_source !== 'admin' && trialStart && (Date.now() - new Date(trialStart).getTime()) < 7 * 86400000) {
+        planBadge += ' <span class="badge badge-success" title="In 7-day free trial">TRIAL</span>';
+      }
+      const extraCredits = Number(u.extra_publication_credits) || 0;
+      if (extraCredits > 0) planBadge += ` <span class="badge" style="background:rgba(255,255,255,0.06);" title="Extra flipbooks bought at $0.99">+${extraCredits}</span>`;
 
       const statusBadge = (u.status || 'ACTIVE') === 'SUSPENDED'
         ? '<span class="badge badge-danger">SUSPENDED</span>'

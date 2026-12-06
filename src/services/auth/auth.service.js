@@ -76,7 +76,7 @@ class AuthService {
       plan: plan || null,
       trial_active: trial.inTrial,
       trial_ends_at: trial.inTrial ? trial.endsAt : null,
-      trial_publication_limit: trial.inTrial ? trial.publicationLimit : null,
+      trial_publication_limit: trial.inTrial ? trial.publicationLimit + Math.max(0, parseInt(safeUser.extra_publication_credits, 10) || 0) : null,
       // True once the account has had any Store subscription: its one trial is used.
       trial_used: !!getTrialStart(safeUser)
     };

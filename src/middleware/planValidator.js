@@ -50,10 +50,12 @@ function getTrialInfo(user) {
 function getEffectiveMaxPublications(user, plan) {
   // Pay-as-you-go: each "One Extra Flipbook" purchase adds a permanent slot.
   const credits = Math.max(0, parseInt(user && user.extra_publication_credits, 10) || 0);
-  const max = plan.max_publications === -1 ? -1 : plan.max_publications + credits;
+  // Credits are added after the trial cap so a bought slot always counts, even during the trial.
+  const base = plan.max_publications;
   const trial = getTrialInfo(user);
-  if (!trial.inTrial) return max;
-  return max === -1 ? trial.publicationLimit : Math.min(max, trial.publicationLimit);
+  if (!trial.inTrial) return base === -1 ? -1 : base + credits;
+  const capped = base === -1 ? trial.publicationLimit : Math.min(base, trial.publicationLimit);
+  return capped + credits;
 }
 
 /**
