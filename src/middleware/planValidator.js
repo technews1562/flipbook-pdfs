@@ -8,18 +8,33 @@ function getUserPlan(user) {
   return db.getPlanById(user.plan_id);
 }
 
-// Free-trial rules. The Store does not reliably report whether an add-on license is
-// in its trial, so the trial is modelled as the first TRIAL_DAYS after an account's
-// subscription to a trial-enabled product starts (the Store always begins an
-// eligible purchase with the trial).
-const TRIAL_PRODUCT_IDS = ['9PMKF68672HQ']; // Pro Annual
+// Free-trial rules. Every paid add-on (Pro and Business, monthly and annual) can
+// carry a 7-day Store trial. The Store does not reliably report whether a license
+// is in its trial, so the trial is modelled per account: the first TRIAL_DAYS after
+// the account's FIRST Store subscription of any plan. An account gets one trial
+// window only; switching or re-subscribing never starts a new one. The app also
+// stops offering trial SKUs once trial_used is true.
+const TRIAL_PRODUCT_IDS = ['9PJM98H7ZRS0', '9PMKF68672HQ', '9P4QLHD0XX2H', '9PBX2GL0CPLG'];
 const TRIAL_DAYS = 7;
 const TRIAL_PUBLICATION_LIMIT = 5;
 
+/**
+ * When the account's one trial window started, or null if it never subscribed.
+ */
+function getTrialStart(user) {
+  if (!user) return null;
+  if (user.trial_started_at) return user.trial_started_at;
+  const starts = Object.values(user.trial_started_at_by_product || {})
+    .map((v) => Date.parse(v))
+    .filter((t) => !Number.isNaN(t));
+  if (starts.length) return new Date(Math.min(...starts)).toISOString();
+  return user.subscription_started_at || null;
+}
+
 function getTrialInfo(user) {
-  if (!user || user.subscription_status !== 'ACTIVE' || !user.subscription_started_at) return { inTrial: false };
+  if (!user || user.subscription_status !== 'ACTIVE' || user.subscription_source === 'admin') return { inTrial: false };
   if (!TRIAL_PRODUCT_IDS.includes(String(user.store_product_id || '').toUpperCase())) return { inTrial: false };
-  const started = Date.parse(user.subscription_started_at);
+  const started = Date.parse(getTrialStart(user) || '');
   if (Number.isNaN(started)) return { inTrial: false };
   const endsAt = started + TRIAL_DAYS * 24 * 60 * 60 * 1000;
   if (Date.now() >= endsAt) return { inTrial: false };
@@ -145,6 +160,7 @@ function requirePlanFeature(featureKey) {
 module.exports = {
   getUserPlan,
   getTrialInfo,
+  getTrialStart,
   getEffectiveMaxPublications,
   TRIAL_PUBLICATION_LIMIT,
   checkPublicationLimit,

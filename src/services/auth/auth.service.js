@@ -69,14 +69,16 @@ class AuthService {
     const { password_hash, ...safeUser } = user;
     // Attach plan details
     const plan = db.getPlanById(safeUser.plan_id);
-    const { getTrialInfo } = require('../../middleware/planValidator');
+    const { getTrialInfo, getTrialStart } = require('../../middleware/planValidator');
     const trial = getTrialInfo(safeUser);
     return {
       ...safeUser,
       plan: plan || null,
       trial_active: trial.inTrial,
       trial_ends_at: trial.inTrial ? trial.endsAt : null,
-      trial_publication_limit: trial.inTrial ? trial.publicationLimit : null
+      trial_publication_limit: trial.inTrial ? trial.publicationLimit : null,
+      // True once the account has had any Store subscription: its one trial is used.
+      trial_used: !!getTrialStart(safeUser)
     };
   }
 
@@ -408,6 +410,10 @@ class AuthService {
             || user.trial_started_at_by_product?.[productKey]
             || new Date().toISOString())
         : (user.subscription_started_at || null),
+      // The account's single trial window: set on its first active Store
+      // subscription of any plan and never reset.
+      trial_started_at: user.trial_started_at
+        || (isActive ? (require('../../middleware/planValidator').getTrialStart(user) || new Date().toISOString()) : null),
       trial_started_at_by_product: isActive
         ? { ...(user.trial_started_at_by_product || {}), [productKey]: (user.trial_started_at_by_product || {})[productKey] || new Date().toISOString() }
         : (user.trial_started_at_by_product || {})
