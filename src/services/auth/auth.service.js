@@ -369,12 +369,19 @@ class AuthService {
     // TODO: verify ownership server-side with the Microsoft Store collections API
     // (needs an Azure AD app linked in Partner Center) before granting a paid plan.
     const STORE_PRODUCT_PLANS = {
+      // Trial add-ons (7-day free trial), created Dec 2026
+      '9N2F5HZ8P0VK': 'pro',      // Pro monthly (trial)
+      '9NFSQ75CB4J7': 'pro',      // Pro annual (trial)
+      '9P4VXB4GV498': 'business', // Business monthly (trial)
+      '9P0B3BXQ1TF1': 'business', // Business annual (trial)
+      // Original add-ons, kept for existing subscribers
       '9PJM98H7ZRS0': 'pro',      // Pro monthly
       '9PMKF68672HQ': 'pro',      // Pro annual
       '9P4QLHD0XX2H': 'business', // Business monthly
       '9PBX2GL0CPLG': 'business'  // Business annual
     };
-    const productKey = String(storeProductId || '').trim().toUpperCase();
+    // A license SkuStoreId looks like "9N2F5HZ8P0VK/0010": keep the product part.
+    const productKey = String(storeProductId || '').trim().toUpperCase().split('/')[0];
     const productPlan = STORE_PRODUCT_PLANS[productKey];
 
     if (isActive && !productPlan) {
@@ -426,5 +433,39 @@ class AuthService {
     };
   }
 }
+
+// Pay-as-you-go add-on: a developer-managed consumable, one extra flipbook slot per purchase.
+AuthService.prototype.EXTRA_FLIPBOOK_PRODUCT_ID = '9NSBS8T568SQ';
+
+/**
+ * Credit one extra flipbook slot after a Store consumable purchase. Idempotent per
+ * Store tracking id, so a retried call never grants a second slot.
+ * TODO: verify the purchase with the Microsoft Store collections API before crediting.
+ */
+AuthService.prototype.addPublicationCredit = async function (userId, { storeProductId, trackingId }) {
+  const user = db.getUserById(userId);
+  if (!user) throw new Error('User account not found.');
+  const productKey = String(storeProductId || '').trim().toUpperCase().split('/')[0];
+  if (productKey !== this.EXTRA_FLIPBOOK_PRODUCT_ID) {
+    const err = new Error('Unknown Microsoft Store product.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const id = String(trackingId || '').trim().toLowerCase();
+  if (!/^[0-9a-f-]{32,36}$/.test(id)) {
+    const err = new Error('A valid purchase tracking id is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const seen = Array.isArray(user.credit_purchase_ids) ? user.credit_purchase_ids : [];
+  if (seen.includes(id)) {
+    return { user: this.sanitizeUser(user), credited: false, message: 'Purchase already credited.' };
+  }
+  const updatedUser = db.updateUser(userId, {
+    extra_publication_credits: (parseInt(user.extra_publication_credits, 10) || 0) + 1,
+    credit_purchase_ids: [...seen, id].slice(-500)
+  });
+  return { user: this.sanitizeUser(updatedUser), credited: true, message: 'One extra flipbook added to your account.' };
+};
 
 module.exports = new AuthService();

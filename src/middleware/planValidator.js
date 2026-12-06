@@ -14,7 +14,10 @@ function getUserPlan(user) {
 // the account's FIRST Store subscription of any plan. An account gets one trial
 // window only; switching or re-subscribing never starts a new one. The app also
 // stops offering trial SKUs once trial_used is true.
-const TRIAL_PRODUCT_IDS = ['9PJM98H7ZRS0', '9PMKF68672HQ', '9P4QLHD0XX2H', '9PBX2GL0CPLG'];
+const TRIAL_PRODUCT_IDS = [
+  '9N2F5HZ8P0VK', '9NFSQ75CB4J7', '9P4VXB4GV498', '9P0B3BXQ1TF1', // trial add-ons (Dec 2026)
+  '9PJM98H7ZRS0', '9PMKF68672HQ', '9P4QLHD0XX2H', '9PBX2GL0CPLG'  // original add-ons
+];
 const TRIAL_DAYS = 7;
 const TRIAL_PUBLICATION_LIMIT = 5;
 
@@ -45,7 +48,9 @@ function getTrialInfo(user) {
  * Effective max publications for a user, including the trial cap.
  */
 function getEffectiveMaxPublications(user, plan) {
-  const max = plan.max_publications;
+  // Pay-as-you-go: each "One Extra Flipbook" purchase adds a permanent slot.
+  const credits = Math.max(0, parseInt(user && user.extra_publication_credits, 10) || 0);
+  const max = plan.max_publications === -1 ? -1 : plan.max_publications + credits;
   const trial = getTrialInfo(user);
   if (!trial.inTrial) return max;
   return max === -1 ? trial.publicationLimit : Math.min(max, trial.publicationLimit);
@@ -60,15 +65,16 @@ function checkPublicationLimit(req, res, next) {
 
   const user = db.getUserById(req.user.id);
   const plan = getUserPlan(user);
+  const maxAllowed = getEffectiveMaxPublications(user, plan);
 
-  if (plan.max_publications !== -1 && (user.publication_count || 0) >= plan.max_publications) {
+  if (maxAllowed !== -1 && (user.publication_count || 0) >= maxAllowed) {
     return res.status(403).json({
       success: false,
       error: {
         code: 'PUBLICATION_LIMIT_REACHED',
-        message: `You have reached your limit of ${plan.max_publications} publications on the ${plan.name} plan. Please upgrade to Pro for higher limits.`,
+        message: `You have reached your limit of ${maxAllowed} publications on the ${plan.name} plan. Please upgrade to Pro for higher limits.`,
         currentCount: user.publication_count,
-        maxAllowed: plan.max_publications,
+        maxAllowed,
         plan: plan.name
       }
     });

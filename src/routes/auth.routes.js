@@ -210,6 +210,26 @@ router.post('/sync-subscription', requireAuth, async (req, res) => {
 });
 
 // -------------------------------------------------------------
+// POST /api/auth/purchase-credit (Requires Auth)
+// Credits one extra flipbook after a "One Extra Flipbook" Store purchase.
+// -------------------------------------------------------------
+router.post('/purchase-credit', requireAuth, async (req, res) => {
+  try {
+    const { store_product_id, tracking_id } = req.body || {};
+    const result = await authService.addPublicationCredit(req.user.id, {
+      storeProductId: store_product_id,
+      trackingId: tracking_id
+    });
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({
+      success: false,
+      error: { code: 'PURCHASE_CREDIT_FAILED', message: err.message }
+    });
+  }
+});
+
+// -------------------------------------------------------------
 // GET /api/auth/plans (Public Plans Information)
 // -------------------------------------------------------------
 router.get('/plans', (req, res) => {

@@ -124,7 +124,7 @@ class UploadService {
         throw err;
       }
       if (maxPublications !== -1 && (user.publication_count || 0) >= maxPublications) {
-        const err = new Error(`You have reached your limit of ${plan.max_publications} publications on the ${plan.name} plan. Please upgrade to Pro for higher limits.`);
+        const err = new Error(`You have reached your limit of ${maxPublications} publications on the ${plan.name} plan. Upgrade to Pro, or buy one extra flipbook, to publish more.`);
         err.code = 'PUBLICATION_LIMIT_REACHED';
         err.status = 403;
         throw err;
