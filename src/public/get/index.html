@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Make your own flipbook free — FlipView</title>
+  <meta name="description" content="Turn any PDF into a page-flipping online flipbook you can share with a link. Free to start on Windows, with a 7-day free trial of FlipView Pro." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="FlipView" />
+  <meta property="og:title" content="Make your own flipbook free — FlipView" />
+  <meta property="og:description" content="Turn any PDF into a page-flipping online flipbook you can share with a link." />
+  <meta property="og:image" content="/viewer/og-default.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <style>
+    :root { --bg:#0b1224; --card:#ffffff; --text:#0f172a; --muted:#64748b; --primary:#2563eb; --primary-hover:#1d4ed8; --ring:rgba(37,99,235,.35); }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); background: #f8fafc; line-height: 1.55; }
+    a { color: inherit; }
+    .hero { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #2563eb 100%); color: #fff; padding: 28px 20px 72px; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; text-decoration: none; }
+    .brand svg { width: 34px; height: 34px; padding: 6px; background: #fff; border-radius: 10px; fill: var(--primary); }
+    .back { float: right; font-size: .9rem; color: #bfdbfe; text-decoration: none; margin-top: 6px; }
+    .back:hover { text-decoration: underline; }
+    h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.12; font-weight: 800; margin: 48px 0 14px; max-width: 680px; letter-spacing: -.02em; }
+    .lead { font-size: 1.12rem; color: #cbd5e1; max-width: 600px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; align-items: center; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 0 22px; border-radius: 12px; font-weight: 700; font-size: 1rem; text-decoration: none; border: 0; cursor: pointer; transition: transform .15s, background .15s; }
+    .btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+    .btn-primary { background: #fff; color: var(--primary); }
+    .btn-primary:hover { transform: translateY(-1px); background: #eff6ff; }
+    .btn-ghost { background: rgba(255,255,255,.12); color: #fff; }
+    .btn-ghost:hover { background: rgba(255,255,255,.2); }
+    .btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .note { font-size: .88rem; color: #bfdbfe; margin-top: 12px; }
+    .phone-box { display: none; margin-top: 28px; padding: 18px; border-radius: 14px; background: rgba(255,255,255,.1); max-width: 560px; }
+    .phone-box p { color: #e2e8f0; margin-bottom: 12px; }
+    .phone .phone-box { display: block; }
+    .phone .desktop-only { display: none; }
+    main { padding: 0 20px 56px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: -40px; }
+    .card { background: var(--card); border: 1px solid rgba(0,0,0,.06); border-radius: 16px; padding: 22px; box-shadow: 0 8px 24px rgba(15,23,42,.06); }
+    .card h3 { font-size: 1.05rem; margin-bottom: 6px; }
+    .card p { color: var(--muted); font-size: .94rem; }
+    .num { width: 32px; height: 32px; border-radius: 9px; background: #dbeafe; color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 800; margin-bottom: 12px; }
+    h2 { font-size: 1.5rem; margin: 48px 0 16px; letter-spacing: -.01em; }
+    .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .plan ul { list-style: none; margin-top: 10px; }
+    .plan li { padding: 5px 0 5px 26px; position: relative; color: #334155; font-size: .95rem; }
+    .plan li::before { content: ""; position: absolute; left: 0; top: 11px; width: 14px; height: 8px; border-left: 2.5px solid var(--primary); border-bottom: 2.5px solid var(--primary); transform: rotate(-45deg); }
+    .plan.pro { border: 2px solid var(--primary); }
+    .tag { display: inline-block; font-size: .75rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--primary); background: #dbeafe; padding: 3px 10px; border-radius: 99px; margin-bottom: 8px; }
+    .bottom-cta { text-align: center; margin-top: 44px; }
+    .bottom-cta .btn-primary { background: var(--primary); color: #fff; }
+    .bottom-cta .btn-primary:hover { background: var(--primary-hover); }
+    footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 24px; }
+    footer a { color: var(--muted); }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .9rem; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    .toast.show { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <a class="back" id="backLink" href="#" hidden>&larr; Back to the flipbook</a>
+      <a class="brand" href="/get">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm2 0v12h12V6H6zm2 2h8v2H8V8zm0 4h8v2H8v-2z"/></svg>
+        FlipView
+      </a>
+      <h1>Make a flipbook like the one you just read</h1>
+      <p class="lead">Turn any PDF into a page-flipping online flipbook, then share it with a link or QR code. Brochures, menus, catalogs, magazines, portfolios and reports.</p>
+
+      <div class="cta-row desktop-only">
+        <a class="btn btn-primary store-link" href="https://apps.microsoft.com/detail/9NZR99S63RTB" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>
+          Get FlipView free for Windows
+        </a>
+      </div>
+      <p class="note desktop-only">Free to start. Try Pro free for 7 days: no branding, password protection and reader analytics.</p>
+
+      <div class="phone-box" aria-live="polite">
+        <p><strong>FlipView runs on Windows PCs.</strong> Send yourself the link and open it on your computer when you're ready.</p>
+        <div class="cta-row" style="margin-top:0">
+          <button class="btn btn-primary" id="shareBtn" type="button">Send link to my PC</button>
+          <a class="btn btn-ghost" id="emailBtn" href="#">Email it to me</a>
+          <button class="btn btn-ghost" id="copyBtn" type="button">Copy link</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <section class="cards" aria-label="How it works">
+        <div class="card"><div class="num">1</div><h3>Add your PDF</h3><p>Open FlipView on Windows and pick any PDF. No design work needed.</p></div>
+        <div class="card"><div class="num">2</div><h3>Publish in one click</h3><p>FlipView turns it into a realistic flipbook with page-turn effects, search and zoom.</p></div>
+        <div class="card"><div class="num">3</div><h3>Share anywhere</h3><p>Send the link on WhatsApp or email, post it on social media, or print the QR code.</p></div>
+      </section>
+
+      <h2>Plans</h2>
+      <section class="plans">
+        <div class="card plan">
+          <span class="tag">Free</span>
+          <h3>Start for free</h3>
+          <ul>
+            <li>1 online flipbook</li>
+            <li>Up to 30 pages, 25 MB PDF</li>
+            <li>Share link and QR code</li>
+            <li>Shows "Made with FlipView"</li>
+          </ul>
+        </div>
+        <div class="card plan pro">
+          <span class="tag">Pro &middot; 7-day free trial</span>
+          <h3>For businesses and creators</h3>
+          <ul>
+            <li>Up to 250 flipbooks, 1,000 pages each</li>
+            <li>No FlipView branding</li>
+            <li>Password-protected flipbooks</li>
+            <li>See who reads and which pages</li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="bottom-cta desktop-only">
+        <a class="btn btn-primary store-link" href="https://apps.microsoft.com/detail/9NZR99S63RTB" rel="noopener">Get FlipView free from the Microsoft Store</a>
+      </div>
+    </div>
+  </main>
+
+  <footer><a href="/privacy">Privacy</a> &middot; &copy; FlipView</footer>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var ref = (params.get('ref') || 'direct').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'direct';
+    var pub = (params.get('pub') || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 80);
+    var storeUrl = 'https://apps.microsoft.com/detail/9NZR99S63RTB?cid=' + encodeURIComponent(ref);
+    var shareUrl = location.origin + '/get?ref=send-to-pc' + (pub ? '&pub=' + encodeURIComponent(pub) : '');
+
+    var ua = navigator.userAgent || '';
+    var isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isPhone) document.body.classList.add('phone');
+
+    function track(type) {
+      if (!pub) return;
+      var body = JSON.stringify({ publicationId: pub, eventType: type, referrer: ref });
+      try { if (navigator.sendBeacon && navigator.sendBeacon('/api/analytics/event', new Blob([body], { type: 'application/json' }))) return; } catch (e) {}
+      try { fetch('/api/analytics/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true }); } catch (e) {}
+    }
+    function toast(msg) {
+      var t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      setTimeout(function () { t.classList.remove('show'); }, 2200);
+    }
+    function copy() {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareUrl).then(function () { toast('Link copied'); }, function () { toast(shareUrl); });
+      } else { toast(shareUrl); }
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll('.store-link'), function (a) {
+      a.href = storeUrl;
+      a.addEventListener('click', function () { track('STORE_CLICK'); });
+    });
+
+    if (pub) {
+      var back = document.getElementById('backLink');
+      back.href = '/view/' + encodeURIComponent(pub);
+      back.hidden = false;
+    }
+
+    document.getElementById('emailBtn').href = 'mailto:?subject=' + encodeURIComponent('FlipView: make a flipbook from a PDF') +
+      '&body=' + encodeURIComponent('Open this on your Windows PC to get FlipView: ' + shareUrl);
+    document.getElementById('emailBtn').addEventListener('click', function () { track('SEND_TO_PC'); });
+    document.getElementById('copyBtn').addEventListener('click', function () { track('SEND_TO_PC'); copy(); });
+    document.getElementById('shareBtn').addEventListener('click', function () {
+      track('SEND_TO_PC');
+      if (navigator.share) {
+        navigator.share({ title: 'FlipView', text: 'Make a flipbook from any PDF. Open this on your Windows PC:', url: shareUrl }).catch(function () {});
+      } else { copy(); }
+    });
+
+    track('LANDING_VIEW');
+  })();
+  </script>
+</body>
+</html>

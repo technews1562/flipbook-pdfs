@@ -405,6 +405,53 @@
       if (planBarBusiness) planBarBusiness.style.width = `${Math.round((busCount / totalUsersCount) * 100)}%`;
 
     } catch (e) {}
+    loadFunnel();
+  }
+
+  // --- Reader-to-creator funnel ---
+  async function loadFunnel() {
+    try {
+      const res = await apiFetch('/api/admin/funnel?days=30');
+      if (!res.ok) return;
+      const { data } = await res.json();
+      const t = data.totals || {};
+      const set = (id, text) => { const n = document.getElementById(id); if (n) n.textContent = text; };
+      const fmt = (v) => Number(v || 0).toLocaleString();
+      set('funnelViews', fmt(t.VIEW));
+      set('funnelBadge', fmt(t.BADGE_CLICK));
+      set('funnelEnd', `${fmt(t.END_CTA_VIEW)} / ${fmt(t.END_CTA_CLICK)}`);
+      set('funnelLanding', fmt(t.LANDING_VIEW));
+      set('funnelStore', fmt(t.STORE_CLICK));
+      set('funnelSend', fmt(t.SEND_TO_PC));
+      set('funnelDepth', String(data.averagePagesRead || 0));
+
+      const top = document.getElementById('funnelTop');
+      if (top) {
+        top.textContent = '';
+        const list = data.topPublications || [];
+        if (!list.length) { top.textContent = 'No creator clicks yet.'; return; }
+        const head = document.createElement('div');
+        head.style.cssText = 'font-weight:700; margin-bottom:6px;';
+        head.textContent = 'Flipbooks bringing in the most creators';
+        top.appendChild(head);
+        list.forEach(p => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; justify-content:space-between; gap:10px; padding:4px 0; border-top:1px solid rgba(0,0,0,0.06);';
+          const name = document.createElement('a');
+          name.href = `/view/${encodeURIComponent(p.id)}`;
+          name.target = '_blank';
+          name.rel = 'noopener';
+          name.textContent = p.title || p.id;
+          name.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+          const nums = document.createElement('span');
+          nums.textContent = `${p.views} views · ${p.clicks} clicks · ${p.storeClicks} store`;
+          nums.style.whiteSpace = 'nowrap';
+          row.appendChild(name);
+          row.appendChild(nums);
+          top.appendChild(row);
+        });
+      }
+    } catch (e) {}
   }
 
   // --- Users Management ---

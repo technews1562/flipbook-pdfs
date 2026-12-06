@@ -10,6 +10,8 @@ const analyticsRouter = require('./src/routes/analytics.routes');
 const publicationsRouter = require('./src/routes/publications.routes');
 const adminRouter = require('./src/routes/admin.routes');
 const storageService = require('./src/services/storage/storage.service');
+const db = require('./src/db/database');
+const fs = require('fs');
 
 const app = express();
 
@@ -51,9 +53,106 @@ app.use('/viewer', express.static(path.join(__dirname, 'src/public/viewer')));
 app.use('/api/storage', express.static(config.storage.localStorageDir));
 
 // Standalone Public Viewer Route (/view/:publicationId)
+// The page is filled in on the server with the flipbook's title, description
+// and cover, so link previews on WhatsApp, Facebook, X and LinkedIn look right
+// (their crawlers don't run JavaScript).
+const viewerTemplatePath = path.join(__dirname, 'src/public/viewer/index.html');
+let viewerTemplate = null;
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildViewerMeta(req, publicationId) {
+  const origin = `${req.protocol}://${req.get('host')}`;
+  const pageUrl = `${origin}/view/${encodeURIComponent(publicationId)}`;
+  let pub = null;
+  try { pub = db.getPublicationById(publicationId); } catch (e) {}
+
+  const isPublicish = pub && (pub.visibility === 'PUBLIC' || pub.visibility === 'UNLISTED' || !pub.visibility);
+  const isProtected = pub && pub.visibility === 'PASSWORD_PROTECTED';
+
+  let title = 'FlipView PDF — Interactive 3D Flipbook Reader';
+  let description = 'Read digital magazines, brochures, portfolios, catalogs, and reports in an interactive 3D flipbook viewer powered by FlipView.';
+  let image = `${origin}/viewer/og-default.png`;
+  let robots = 'noindex';
+
+  if (isPublicish) {
+    title = `${pub.title || 'Digital Publication'} — FlipView`;
+    const desc = String(pub.description || '').replace(/\s+/g, ' ').trim();
+    const pages = pub.page_count ? `${pub.page_count}-page ` : '';
+    description = desc
+      ? (desc.length > 200 ? `${desc.slice(0, 197)}...` : desc)
+      : `Read this ${pages}${(pub.category || 'flipbook').toLowerCase()} as an interactive flipbook${pub.author ? ` by ${pub.author}` : ''}.`;
+    image = `${origin}/api/public/${encodeURIComponent(pub.id)}/share-image`;
+    robots = pub.visibility === 'UNLISTED' ? 'noindex, follow' : 'index, follow';
+  } else if (isProtected) {
+    title = 'Protected flipbook — FlipView';
+    description = 'This flipbook is password protected. Open the link and enter the password to read it.';
+  }
+
+  const tags = [
+    `<title>${escapeHtml(title)}</title>`,
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+    `<meta name="robots" content="${robots}" />`,
+    `<link rel="canonical" href="${escapeHtml(pageUrl)}" />`,
+    `<meta property="og:type" content="article" />`,
+    `<meta property="og:site_name" content="FlipView" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    `<meta property="og:url" content="${escapeHtml(pageUrl)}" />`,
+    `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    `<meta property="og:image:alt" content="${escapeHtml(isPublicish ? `Cover of ${pub.title || 'the flipbook'}` : 'FlipView flipbook')}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(image)}" />`
+  ];
+  if (isPublicish) {
+    tags.push(`<script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'CreativeWork',
+      name: pub.title || 'Digital Publication',
+      description,
+      url: pageUrl,
+      image,
+      author: pub.author ? { '@type': 'Person', name: pub.author } : undefined,
+      numberOfPages: pub.page_count || undefined,
+      datePublished: pub.published_at || pub.created_at || undefined
+    }).replace(/</g, '\\u003c')}</script>`);
+  }
+  return tags.join('\n  ');
+}
+
 app.get('/view/:publicationId*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'src/public/viewer/index.html'));
+  try {
+    if (!viewerTemplate || process.env.NODE_ENV !== 'production') {
+      viewerTemplate = fs.readFileSync(viewerTemplatePath, 'utf8');
+    }
+    const start = viewerTemplate.indexOf('<!--FV_META_START-->');
+    const end = viewerTemplate.indexOf('<!--FV_META_END-->');
+    if (start === -1 || end === -1) return res.sendFile(viewerTemplatePath);
+    const html = viewerTemplate.slice(0, start) + buildViewerMeta(req, req.params.publicationId) +
+      viewerTemplate.slice(end + '<!--FV_META_END-->'.length);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.send(html);
+  } catch (err) {
+    console.warn('[Viewer Meta]', err.message);
+    return res.sendFile(viewerTemplatePath);
+  }
 });
+
+// "Made with FlipView" landing page for readers who want to create their own
+app.get('/get', (req, res) => {
+  res.sendFile(path.join(__dirname, 'src/public/get/index.html'));
+});
+app.use('/get', express.static(path.join(__dirname, 'src/public/get')));
 
 // Privacy Policy & Terms of Service for Microsoft Store verification
 app.get(['/privacy', '/terms'], (req, res) => {
@@ -97,7 +196,6 @@ app.use((err, req, res, next) => {
   });
 });
 
-const db = require('./src/db/database');
 const backupService = require('./src/services/backup/backup.service');
 
 async function startServer() {

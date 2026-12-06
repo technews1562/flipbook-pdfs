@@ -1442,6 +1442,54 @@ module.exports = {
     return analyticsEventsStore.filter(a => a.publication_id === publicationId);
   },
 
+  // Viewer-to-creator funnel across all flipbooks for the last `days` days
+  getViewerFunnel(days = 30) {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    const types = ['VIEW', 'BADGE_CLICK', 'END_CTA_VIEW', 'END_CTA_CLICK', 'LANDING_VIEW', 'STORE_CLICK', 'SEND_TO_PC', 'READ_DEPTH'];
+    let rows = [];
+    if (sqliteDb) {
+      try {
+        rows = sqliteDb.prepare(
+          `SELECT publication_id, event_type, page_number FROM analytics_events
+           WHERE created_at >= ? AND event_type IN (${types.map(() => '?').join(',')})`
+        ).all(since, ...types);
+      } catch (e) { rows = []; }
+    }
+    if (!sqliteDb || rows.length === 0) {
+      rows = analyticsEventsStore.filter(a => a.created_at >= since && types.includes(a.event_type));
+    }
+
+    const totals = {};
+    types.forEach(t => { totals[t] = 0; });
+    const byPub = {};
+    let depthSum = 0;
+    for (const r of rows) {
+      totals[r.event_type]++;
+      if (r.event_type === 'READ_DEPTH') { depthSum += r.page_number || 0; continue; }
+      if (!byPub[r.publication_id]) byPub[r.publication_id] = { views: 0, clicks: 0, storeClicks: 0 };
+      const b = byPub[r.publication_id];
+      if (r.event_type === 'VIEW') b.views++;
+      if (r.event_type === 'BADGE_CLICK' || r.event_type === 'END_CTA_CLICK') b.clicks++;
+      if (r.event_type === 'STORE_CLICK') b.storeClicks++;
+    }
+
+    const topPublications = Object.entries(byPub)
+      .filter(([, v]) => v.clicks > 0 || v.storeClicks > 0)
+      .map(([id, v]) => {
+        const pub = this.getPublicationById(id);
+        return { id, title: pub ? pub.title : id, ...v };
+      })
+      .sort((a, b) => (b.storeClicks - a.storeClicks) || (b.clicks - a.clicks))
+      .slice(0, 10);
+
+    return {
+      days,
+      totals,
+      averagePagesRead: totals.READ_DEPTH ? Math.round((depthSum / totals.READ_DEPTH) * 10) / 10 : 0,
+      topPublications
+    };
+  },
+
   getPublicPublicationById(id) {
     const pub = this.getPublicationById(id);
     if (!pub) return null;

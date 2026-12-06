@@ -242,6 +242,59 @@ router.all('/:publicationId/pdf', async (req, res) => {
 });
 
 // -------------------------------------------------------------
+// Cover helpers
+// -------------------------------------------------------------
+function escapeXml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+// SVG served from our own origin must never run script, even if its content
+// came from a user (custom data: cover or a title in the placeholder).
+function setSafeSvgHeaders(res) {
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+}
+
+function placeholderCoverSvg(title, category) {
+  const safeTitle = escapeXml(String(title || 'Publication').slice(0, 30));
+  const safeCategory = escapeXml(String(category || 'Magazine').toUpperCase().slice(0, 30));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="850" fill="url(#g)"/>
+  <rect x="30" y="30" width="540" height="790" fill="none" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.3" rx="12"/>
+  <text x="50" y="100" fill="#38bdf8" font-family="sans-serif" font-size="20" font-weight="bold" letter-spacing="3">${safeCategory}</text>
+  <text x="50" y="180" fill="#ffffff" font-family="sans-serif" font-size="34" font-weight="bold">${safeTitle}</text>
+  <text x="50" y="780" fill="#94a3b8" font-family="sans-serif" font-size="16">FLIPVIEW PDF READER</text>
+</svg>`;
+}
+
+// Raster cover stored by the uploader (the Windows app sends webp or jpg)
+async function findRasterCover(pub) {
+  const base = `users/${pub.user_id}/publications/${pub.id}`;
+  const candidates = [
+    { key: `${base}/cover.webp`, type: 'image/webp' },
+    { key: `${base}/cover.jpg`, type: 'image/jpeg' }
+  ];
+  for (const c of candidates) {
+    try {
+      if (await storageService.exists(c.key)) return c;
+    } catch (e) {}
+  }
+  return null;
+}
+
+// -------------------------------------------------------------
 // GET /api/public/:publicationId/cover (Cover Image Stream)
 // -------------------------------------------------------------
 router.get('/:publicationId/cover', async (req, res) => {
@@ -254,53 +307,75 @@ router.get('/:publicationId/cover', async (req, res) => {
     }
 
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+
+    // The admin dashboard and the owner's app still show covers of private and
+    // password-protected flipbooks, so serve them, but keep them out of shared
+    // caches and search engines.
+    if (pub.visibility === 'PRIVATE' || pub.visibility === 'PASSWORD_PROTECTED') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('X-Robots-Tag', 'noindex');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
 
     if (pub.cover_url) {
-      if (pub.cover_url.startsWith('http://') || pub.cover_url.startsWith('https://')) {
+      if (pub.cover_url.startsWith('https://') || pub.cover_url.startsWith('http://')) {
         return res.redirect(302, pub.cover_url);
       }
       if (pub.cover_url.startsWith('data:image/svg+xml')) {
         const svgData = decodeURIComponent(pub.cover_url.split(',')[1] || '');
-        res.setHeader('Content-Type', 'image/svg+xml');
+        setSafeSvgHeaders(res);
         return res.send(svgData);
       }
     }
 
-    // Fallback: Check R2 namespaced cover or generate default SVG
-    const coverKey = `users/${pub.user_id}/publications/${pub.id}/cover.webp`;
+    const raster = await findRasterCover(pub);
+    if (raster) {
+      const streamResult = await storageService.getReadStream(raster.key);
+      res.setHeader('Content-Type', raster.type);
+      return streamResult.stream.pipe(res);
+    }
+
+    const svgKey = `users/${pub.user_id}/publications/${pub.id}/cover.svg`;
     try {
-      const exists = await storageService.exists(coverKey);
-      if (exists) {
-        const streamResult = await storageService.getReadStream(coverKey);
-        res.setHeader('Content-Type', 'image/webp');
+      if (await storageService.exists(svgKey)) {
+        const streamResult = await storageService.getReadStream(svgKey);
+        setSafeSvgHeaders(res);
         return streamResult.stream.pipe(res);
       }
     } catch (e) {}
 
-    // Fallback SVG placeholder
-    res.setHeader('Content-Type', 'image/svg+xml');
-    const title = (pub.title || 'Publication').slice(0, 30);
-    const category = pub.category || 'Magazine';
-    const svg = `
-      <svg xmlns="http://www.w3.org/2000/svg" width="600" height="850" viewBox="0 0 600 850">
-        <defs>
-          <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#0f172a"/>
-            <stop offset="100%" stop-color="#1e293b"/>
-          </linearGradient>
-        </defs>
-        <rect width="600" height="850" fill="url(#g)"/>
-        <rect x="30" y="30" width="540" height="790" fill="none" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.3" rx="12"/>
-        <text x="50" y="100" fill="#38bdf8" font-family="sans-serif" font-size="20" font-weight="bold" letter-spacing="3">${category.toUpperCase()}</text>
-        <text x="50" y="180" fill="#ffffff" font-family="sans-serif" font-size="34" font-weight="bold">${title}</text>
-        <text x="50" y="780" fill="#94a3b8" font-family="sans-serif" font-size="16">FLIPVIEW PDF READER</text>
-      </svg>
-    `;
-    return res.send(svg.trim());
+    setSafeSvgHeaders(res);
+    return res.send(placeholderCoverSvg(pub.title, pub.category));
   } catch (err) {
     console.error('[Public Cover Stream Error]', err);
     return res.status(500).send('Error loading cover');
+  }
+});
+
+// -------------------------------------------------------------
+// GET /api/public/:publicationId/share-image
+// Image for link previews (WhatsApp, Facebook, X, LinkedIn). Those apps
+// don't show SVG, so fall back to a branded PNG when there's no raster cover.
+// -------------------------------------------------------------
+router.get('/:publicationId/share-image', async (req, res) => {
+  const fallback = '/viewer/og-default.png';
+  try {
+    const pub = db.getPublicationById(req.params.publicationId);
+    if (!pub || pub.visibility === 'PRIVATE' || pub.visibility === 'PASSWORD_PROTECTED') {
+      return res.redirect(302, fallback);
+    }
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    if (pub.cover_url && /^https?:\/\/.+\.(png|jpe?g|webp)(\?|$)/i.test(pub.cover_url)) {
+      return res.redirect(302, pub.cover_url);
+    }
+    const raster = await findRasterCover(pub);
+    if (!raster) return res.redirect(302, fallback);
+    const streamResult = await storageService.getReadStream(raster.key);
+    res.setHeader('Content-Type', raster.type);
+    return streamResult.stream.pipe(res);
+  } catch (err) {
+    return res.redirect(302, fallback);
   }
 });
 

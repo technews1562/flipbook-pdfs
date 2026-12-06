@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <!--FV_META_START-->
   <title>FlipView PDF — Interactive 3D Flipbook Reader</title>
   <meta name="description" content="Read digital magazines, brochures, portfolios, catalogs, and reports in an interactive 3D canvas flipbook viewer powered by FlipView." />
+  <!--FV_META_END-->
 
   <!-- Google Fonts: Plus Jakarta Sans & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -22,7 +24,7 @@
     <header class="fv-header">
       <div class="fv-header__left">
         <!-- Subtle FlipView Brand Badge -->
-        <a class="fv-brand-badge" id="fvBrandBadge" href="https://apps.microsoft.com/detail/9NZR99S63RTB?cid=viewer-badge" target="_blank" rel="noopener" title="Made with FlipView. Create your own flipbook free on Windows">
+        <a class="fv-brand-badge" id="fvBrandBadge" href="/get?ref=viewer-badge" title="Made with FlipView. Create your own flipbook free">
           <svg viewBox="0 0 24 24">
             <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm2 0v12h12V6H6zm2 2h8v2H8V8zm0 4h8v2H8v-2z"/>
           </svg>
@@ -298,9 +300,21 @@
     </div>
 
     <!-- Free-plan promo pill (hidden for paid publications) -->
-    <a class="fv-made-with" id="fvMadeWith" href="https://apps.microsoft.com/detail/9NZR99S63RTB?cid=viewer-badge" target="_blank" rel="noopener" style="display:none;">
+    <a class="fv-made-with" id="fvMadeWith" href="/get?ref=viewer-pill" style="display:none;">
       <strong>Made with FlipView</strong><span class="fv-made-with__cta">Create your own flipbook free &rarr;</span>
     </a>
+
+    <!-- End-of-book card (free-plan flipbooks only) -->
+    <div class="fv-end-card" id="fvEndCard" role="dialog" aria-modal="false" aria-labelledby="fvEndCardTitle" aria-hidden="true">
+      <button class="fv-end-card__close" id="fvEndCardClose" type="button" aria-label="Close">&times;</button>
+      <div class="fv-end-card__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm2 0v12h12V6H6zm2 2h8v2H8V8zm0 4h8v2H8v-2z"/></svg>
+      </div>
+      <h2 class="fv-end-card__title" id="fvEndCardTitle">Liked this flipbook?</h2>
+      <p class="fv-end-card__text">Turn any PDF into a page-flipping flipbook like this one in minutes. It's free to start.</p>
+      <a class="fv-btn-primary fv-end-card__cta" id="fvEndCardCta" href="/get?ref=viewer-end-card">Make your own flipbook</a>
+      <button class="fv-end-card__again" id="fvEndCardAgain" type="button">Read again from the start</button>
+    </div>
 
     <!-- Global Toast Notification -->
     <div class="fv-toast" id="fvToast">Notice</div>

@@ -328,6 +328,94 @@
     } catch (e) {}
   }
 
+
+  // --- Growth: "Made with FlipView" funnel, end-of-book card, read depth ---
+  const GET_PAGE_URL = '/get';
+  let maxPageReached = 1;
+  let readStartedAt = Date.now();
+  let readDepthSent = false;
+  let endCardShown = false;
+
+  function creatorLandingUrl(source) {
+    const params = new URLSearchParams({ ref: source });
+    if (publicationId) params.set('pub', publicationId);
+    return `${GET_PAGE_URL}?${params.toString()}`;
+  }
+
+  // Fire-and-forget event that survives the page being closed or navigated away
+  function beaconEvent(eventType, pageNumber = null, extra = {}) {
+    if (!publicationId) return;
+    const payload = JSON.stringify(Object.assign({
+      publicationId: publicationId,
+      eventType: eventType,
+      pageNumber: pageNumber,
+      referrer: document.referrer || 'direct'
+    }, extra));
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon('/api/analytics/event', new Blob([payload], { type: 'application/json' }))) return;
+    } catch (e) {}
+    try {
+      fetch('/api/analytics/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
+    } catch (e) {}
+  }
+
+  function setupBrandingLinks() {
+    const wire = (node, source, eventType) => {
+      if (!node) return;
+      node.href = creatorLandingUrl(source);
+      node.removeAttribute('target');
+      node.addEventListener('click', () => beaconEvent(eventType, maxPageReached));
+    };
+    wire(el.brandBadge, 'viewer-badge', 'BADGE_CLICK');
+    wire(el.madeWith, 'viewer-pill', 'BADGE_CLICK');
+    wire(document.getElementById('fvEndCardCta'), 'viewer-end-card', 'END_CTA_CLICK');
+  }
+
+  function onReaderProgress(idx, numPages, singlePageMode) {
+    const visibleLast = singlePageMode ? idx + 1 : Math.min(idx + 2, numPages);
+    if (visibleLast > maxPageReached) maxPageReached = visibleLast;
+
+    const atEnd = idx >= numPages - 1 || (!singlePageMode && idx >= numPages - 2);
+    if (atEnd && numPages > 1) maybeShowEndCard();
+  }
+
+  function maybeShowEndCard() {
+    if (endCardShown || !publicationData || !publicationData.hasBranding || isAutoplaying) return;
+    const key = `fv_endcard_${publicationId}`;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+    endCardShown = true;
+    const card = document.getElementById('fvEndCard');
+    if (!card) return;
+    setTimeout(() => {
+      card.classList.add('open');
+      card.setAttribute('aria-hidden', 'false');
+      const cta = document.getElementById('fvEndCardCta');
+      if (cta) cta.focus({ preventScroll: true });
+      beaconEvent('END_CTA_VIEW', maxPageReached);
+    }, 900);
+  }
+
+  function closeEndCard() {
+    const card = document.getElementById('fvEndCard');
+    if (!card) return;
+    card.classList.remove('open');
+    card.setAttribute('aria-hidden', 'true');
+  }
+
+  function sendReadDepth() {
+    if (readDepthSent || !viewEventRecorded || !cachedPages.length) return;
+    readDepthSent = true;
+    beaconEvent('READ_DEPTH', maxPageReached, {
+      duration: Math.round((Date.now() - readStartedAt) / 1000),
+      totalPages: cachedPages.length
+    });
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') sendReadDepth();
+  });
+  window.addEventListener('pagehide', sendReadDepth);
+
   // --- Show/Hide Overlays ---
   function hideOverlays() {
     if (el.loader) el.loader.style.display = 'none';
@@ -542,7 +630,11 @@
       const loadingTask = pdfjsLib.getDocument({
         url: pdfUrl,
         cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
-        cMapPacked: true
+        cMapPacked: true,
+        // Fetch only the byte ranges needed for the pages being drawn
+        disableAutoFetch: true,
+        disableStream: true,
+        rangeChunkSize: 262144
       });
 
       const pdf = await loadingTask.promise;
@@ -555,49 +647,49 @@
         el.scrubber.value = 1;
       }
 
+      // Build lightweight page records. Pages are drawn on demand (near the
+      // reader's position) instead of all up front, so page 1 shows fast and
+      // long PDFs don't exhaust memory on phones.
+      const firstPage = await pdf.getPage(1);
+      const baseViewport = firstPage.getViewport({ scale: 1.0 });
       cachedPages = [];
-      const renderScale = window.devicePixelRatio > 1 ? 1.75 : 1.5;
-
       for (let i = 1; i <= numPages; i++) {
-        if (el.loaderTitle) el.loaderTitle.textContent = `Rendering Page ${i} of ${numPages}...`;
-        if (el.loaderFill) el.loaderFill.style.width = `${55 + Math.round((i / numPages) * 40)}%`;
-
-        const page = await pdf.getPage(i);
-        const viewport = page.getViewport({ scale: renderScale });
-        const unscaledViewport = page.getViewport({ scale: 1.0 });
-
         const canvas = document.createElement('canvas');
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext('2d');
-
-        await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-
-        let annotations = [];
-        try {
-          annotations = await page.getAnnotations({ intent: 'display' });
-        } catch (annotErr) {}
-
+        canvas.width = 0;
+        canvas.height = 0;
         cachedPages.push({
           pageNumber: i,
           density: (i === 1 || i === numPages) ? 'hard' : 'soft',
-          masterCanvas: canvas,
-          width: viewport.width,
-          height: viewport.height,
-          unscaledWidth: unscaledViewport.width,
-          unscaledHeight: unscaledViewport.height,
-          annotations: annotations || []
+          canvas: canvas,
+          rendered: false,
+          rendering: null,
+          annotations: null,
+          unscaledWidth: baseViewport.width,
+          unscaledHeight: baseViewport.height,
+          pageDiv: null
         });
       }
+
+      if (el.loaderTitle) el.loaderTitle.textContent = 'Preparing first pages...';
+      if (el.loaderFill) el.loaderFill.style.width = '80%';
+
+      // Draw just what the reader sees first (cover + first spread)
+      const firstBatch = Math.min(numPages, 3);
+      for (let i = 0; i < firstBatch; i++) {
+        await renderPage(i);
+      }
+      if (el.loaderFill) el.loaderFill.style.width = '100%';
 
       if (!viewEventRecorded) {
         sendAnalytics('VIEW');
         viewEventRecorded = true;
+        readStartedAt = Date.now();
       }
 
       hideOverlays();
       buildFlipbookInstance(0);
       populateThumbnails();
+      scheduleRenderAround(0);
 
     } catch (err) {
       console.error('[PDF Load Error]', err);
@@ -606,6 +698,97 @@
       } else {
         showError('Unable to Load PDF', 'The PDF document could not be rendered. It may be corrupt or protected.', '⚠️');
       }
+    }
+  }
+
+
+  // --- On-demand Page Rendering ---
+  const IS_SMALL_SCREEN = window.innerWidth <= 768;
+  const MAX_CANVAS_PIXELS = IS_SMALL_SCREEN ? 2500000 : 4500000;
+  const KEEP_RADIUS = IS_SMALL_SCREEN ? 6 : 10;   // pages kept in memory around the reader
+  const AHEAD = 4;                                // pages drawn ahead of the reader
+  const BEHIND = 2;                               // pages drawn behind the reader
+  let renderQueueToken = 0;
+
+  function computeRenderScale(unscaledW, unscaledH) {
+    let scale = window.devicePixelRatio > 1 ? 1.75 : 1.5;
+    const pixels = unscaledW * scale * unscaledH * scale;
+    if (pixels > MAX_CANVAS_PIXELS) scale = Math.sqrt(MAX_CANVAS_PIXELS / (unscaledW * unscaledH));
+    return scale;
+  }
+
+  function renderPage(idx) {
+    const rec = cachedPages[idx];
+    if (!rec || !currentPdfDoc) return Promise.resolve();
+    if (rec.rendered) return Promise.resolve();
+    if (rec.rendering) return rec.rendering;
+
+    rec.rendering = (async () => {
+      try {
+        const page = await currentPdfDoc.getPage(rec.pageNumber);
+        const unscaled = page.getViewport({ scale: 1.0 });
+        rec.unscaledWidth = unscaled.width;
+        rec.unscaledHeight = unscaled.height;
+        const viewport = page.getViewport({ scale: computeRenderScale(unscaled.width, unscaled.height) });
+
+        // Draw off-screen, then swap in, so a half-drawn page never flashes
+        const off = document.createElement('canvas');
+        off.width = Math.floor(viewport.width);
+        off.height = Math.floor(viewport.height);
+        await page.render({ canvasContext: off.getContext('2d'), viewport: viewport }).promise;
+
+        rec.canvas.width = off.width;
+        rec.canvas.height = off.height;
+        rec.canvas.getContext('2d').drawImage(off, 0, 0);
+        off.width = 0; off.height = 0;
+
+        if (rec.annotations === null) {
+          try { rec.annotations = await page.getAnnotations({ intent: 'display' }) || []; }
+          catch (e) { rec.annotations = []; }
+        }
+        rec.rendered = true;
+        if (rec.pageDiv) {
+          rec.pageDiv.classList.remove('fv-page-loading');
+          if (!rec.pageDiv.querySelector('.fv-annotation-layer')) renderPageAnnotationLayer(rec.pageDiv, rec);
+        }
+        try { page.cleanup(); } catch (e) {}
+      } catch (err) {
+        console.warn('[Page Render]', rec.pageNumber, err && err.message);
+      } finally {
+        rec.rendering = null;
+      }
+    })();
+    return rec.rendering;
+  }
+
+  function evictPage(idx) {
+    const rec = cachedPages[idx];
+    if (!rec || !rec.rendered || rec.rendering) return;
+    rec.canvas.width = 0;   // releases the bitmap memory
+    rec.canvas.height = 0;
+    rec.rendered = false;
+    if (rec.pageDiv) rec.pageDiv.classList.add('fv-page-loading');
+  }
+
+  // Draw pages near the reader in priority order and free far-away ones
+  async function scheduleRenderAround(idx) {
+    if (!cachedPages.length) return;
+    const token = ++renderQueueToken;
+    const n = cachedPages.length;
+    // Current spread first, then one page back, then further ahead, then further back
+    const order = [idx, idx + 1, idx + 2, idx - 1];
+    for (let d = 3; d <= AHEAD + 1; d++) order.push(idx + d);
+    for (let d = 2; d <= BEHIND; d++) order.push(idx - d);
+    const seen = new Set();
+    for (const i of order) {
+      if (i < 0 || i >= n || seen.has(i)) continue;
+      seen.add(i);
+      if (token !== renderQueueToken) return; // reader moved on; a newer pass took over
+      await renderPage(i);
+    }
+    if (token !== renderQueueToken) return;
+    for (let i = 0; i < n; i++) {
+      if (Math.abs(i - idx) > KEEP_RADIUS) evictPage(i);
     }
   }
 
@@ -831,14 +1014,10 @@
       pDiv.setAttribute('data-density', p.density);
       pDiv.setAttribute('data-page-num', p.pageNumber);
 
-      const freshCanvas = document.createElement('canvas');
-      freshCanvas.width = p.width;
-      freshCanvas.height = p.height;
-      const ctx = freshCanvas.getContext('2d');
-      ctx.drawImage(p.masterCanvas, 0, 0);
-
-      pDiv.appendChild(freshCanvas);
-      renderPageAnnotationLayer(pDiv, p);
+      if (!p.rendered) pDiv.classList.add('fv-page-loading');
+      pDiv.appendChild(p.canvas);
+      p.pageDiv = pDiv;
+      if (p.rendered) renderPageAnnotationLayer(pDiv, p);
       container.appendChild(pDiv);
     });
 
@@ -851,9 +1030,8 @@
       container.appendChild(backCoverDiv);
     }
 
-    const firstMaster = cachedPages[0].masterCanvas;
-    const canvasW = firstMaster ? firstMaster.width : 600;
-    const canvasH = firstMaster ? firstMaster.height : 850;
+    const canvasW = cachedPages[0].unscaledWidth || 600;
+    const canvasH = cachedPages[0].unscaledHeight || 850;
 
     const dims = hzCalcDimensions(canvasW, canvasH);
     const isMobile = dims.isMobile;
@@ -937,7 +1115,9 @@
     pageFlip.on('flip', (e) => {
       playPaperSound();
       updatePageDisplay(e.data);
+      scheduleRenderAround(e.data);
       sendAnalytics('PAGE_TURN', e.data + 1);
+      onReaderProgress(e.data, numPages, isMobile || isSinglePage);
     });
 
     pageFlip.on('changeState', (e) => {
@@ -961,8 +1141,8 @@
     // Dock Navigation Buttons
     if (el.prevBtn) el.prevBtn.onclick = () => { playPaperSound('sm'); pageFlip.flipPrev(); };
     if (el.nextBtn) el.nextBtn.onclick = () => { playPaperSound('sm'); pageFlip.flipNext(); };
-    if (el.firstBtn) el.firstBtn.onclick = () => { playPaperSound('lg'); pageFlip.flip(0); };
-    if (el.lastBtn) el.lastBtn.onclick = () => { playPaperSound('lg'); pageFlip.flip(numPages - 1); };
+    if (el.firstBtn) el.firstBtn.onclick = () => { playPaperSound('lg'); scheduleRenderAround(0); pageFlip.flip(0); };
+    if (el.lastBtn) el.lastBtn.onclick = () => { playPaperSound('lg'); scheduleRenderAround(Math.max(0, numPages - 3)); pageFlip.flip(numPages - 1); };
     if (el.prevArrow) el.prevArrow.onclick = () => { playPaperSound('sm'); pageFlip.flipPrev(); };
     if (el.nextArrow) el.nextArrow.onclick = () => { playPaperSound('sm'); pageFlip.flipNext(); };
 
@@ -977,20 +1157,50 @@
       };
       el.scrubber.onchange = (e) => {
         const val = parseInt(e.target.value, 10) - 1;
+        scheduleRenderAround(val);
         pageFlip.flip(val);
         if (el.scrubberTooltip) el.scrubberTooltip.style.opacity = '0';
       };
     }
   }
 
-  // --- Populate Thumbnails Tray ---
+  // --- Populate Thumbnails Tray (drawn lazily as they scroll into view) ---
+  let thumbObserver = null;
+
+  async function renderThumbnail(idx, thumbCanvas) {
+    if (!currentPdfDoc || thumbCanvas.dataset.done) return;
+    thumbCanvas.dataset.done = '1';
+    try {
+      const page = await currentPdfDoc.getPage(idx + 1);
+      const vp1 = page.getViewport({ scale: 1.0 });
+      const scale = (thumbCanvas.width) / vp1.width;
+      const vp = page.getViewport({ scale });
+      thumbCanvas.height = Math.round(vp.height);
+      await page.render({ canvasContext: thumbCanvas.getContext('2d'), viewport: vp }).promise;
+    } catch (e) {
+      delete thumbCanvas.dataset.done;
+    }
+  }
+
   function populateThumbnails() {
     if (!el.thumbScroll || !cachedPages) return;
     el.thumbScroll.innerHTML = '';
+    if (thumbObserver) thumbObserver.disconnect();
+    thumbObserver = ('IntersectionObserver' in window) ? new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const c = entry.target;
+          thumbObserver.unobserve(c);
+          renderThumbnail(parseInt(c.dataset.idx, 10), c);
+        }
+      });
+    }, { root: el.thumbScroll, rootMargin: '0px 400px' }) : null;
 
     cachedPages.forEach((p, idx) => {
-      const item = document.createElement('div');
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = 'fv-thumb-item';
+      item.setAttribute('aria-label', `Go to page ${p.pageNumber}`);
       if (idx === 0) item.classList.add('active');
 
       const wrap = document.createElement('div');
@@ -998,14 +1208,11 @@
 
       const thumbCanvas = document.createElement('canvas');
       thumbCanvas.width = 140;
-      thumbCanvas.height = 190;
-      const ctx = thumbCanvas.getContext('2d');
-      const srcCanvas = p.masterCanvas || p.canvas;
-      if (srcCanvas) {
-        ctx.drawImage(srcCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-      }
-
+      thumbCanvas.height = Math.round(140 * ((p.unscaledHeight || 190) / (p.unscaledWidth || 140)));
+      thumbCanvas.dataset.idx = String(idx);
       wrap.appendChild(thumbCanvas);
+      if (thumbObserver) thumbObserver.observe(thumbCanvas);
+      else renderThumbnail(idx, thumbCanvas);
 
       const lbl = document.createElement('span');
       lbl.textContent = `Page ${p.pageNumber}`;
@@ -1015,6 +1222,7 @@
 
       item.onclick = () => {
         if (currentActivePageFlip) {
+          scheduleRenderAround(idx);
           currentActivePageFlip.flip(idx);
           if (el.thumbnailsTray) el.thumbnailsTray.classList.remove('open');
           if (el.thumbnailsBtn) el.thumbnailsBtn.classList.remove('active');
@@ -1620,6 +1828,7 @@
       } else if (e.key === 'm' || e.key === 'M') {
         if (el.soundBtn) el.soundBtn.click();
       } else if (e.key === 'Escape') {
+        closeEndCard();
         closeAllModals();
         if (currentZoom > 1.05) applyZoom(1.0);
       }
@@ -1653,6 +1862,14 @@
     cacheElements();
     applyTheme(isDarkMode);
     initEventListeners();
+    setupBrandingLinks();
+    const endClose = document.getElementById('fvEndCardClose');
+    if (endClose) endClose.onclick = closeEndCard;
+    const endAgain = document.getElementById('fvEndCardAgain');
+    if (endAgain) endAgain.onclick = () => {
+      closeEndCard();
+      if (currentActivePageFlip) { scheduleRenderAround(0); currentActivePageFlip.flip(0); }
+    };
     loadPublication();
   });
 

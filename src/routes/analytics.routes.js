@@ -37,8 +37,21 @@ const handleEvent = (req, res) => {
 
     const rawType = eventType || event_type || 'VIEW';
     const normalizedEventType = (rawType || 'VIEW').toUpperCase();
-    const validEvents = ['VIEW', 'PAGE_TURN', 'DOWNLOAD', 'SHARE', 'QR_SCAN'];
+    const validEvents = [
+      'VIEW', 'PAGE_TURN', 'DOWNLOAD', 'SHARE', 'QR_SCAN',
+      // Viewer-to-creator funnel
+      'BADGE_CLICK', 'END_CTA_VIEW', 'END_CTA_CLICK', 'LANDING_VIEW', 'STORE_CLICK', 'SEND_TO_PC',
+      // How far a reader got (page_number = furthest page)
+      'READ_DEPTH'
+    ];
+
+    // Unknown types keep the old behaviour of counting as a view
     const safeType = validEvents.includes(normalizedEventType) ? normalizedEventType : 'VIEW';
+
+    // Only record events for flipbooks that exist
+    if (!db.getPublicationById(targetPubId)) {
+      return res.status(200).json({ success: true, data: { recorded: false } });
+    }
 
     // Increment publication view count on VIEW events
     if (safeType === 'VIEW') {
@@ -50,7 +63,7 @@ const handleEvent = (req, res) => {
       publication_id: targetPubId,
       event_type: safeType,
       page_number: pageNumber || page_number,
-      duration_seconds: duration,
+      duration_seconds: Number.isFinite(Number(duration)) ? Math.min(Math.max(0, Math.round(Number(duration))), 86400) : null,
       referrer: (referrer || req.headers.referer || '').slice(0, 500),
       user_agent: (req.headers['user-agent'] || '').slice(0, 500),
       country: (req.headers['cf-ipcountry'] || req.headers['x-country'] || '').slice(0, 10)
@@ -115,7 +128,8 @@ router.get('/:publicationId', requireAuth, (req, res) => {
     const rawEvents = db.getPublicationAnalytics(pub.id) || [];
 
     // Aggregate telemetry metrics
-    const eventTypeCounts = { VIEW: 0, PAGE_TURN: 0, DOWNLOAD: 0, SHARE: 0, QR_SCAN: 0 };
+    const eventTypeCounts = { VIEW: 0, PAGE_TURN: 0, DOWNLOAD: 0, SHARE: 0, QR_SCAN: 0, READ_DEPTH: 0 };
+    let depthSum = 0, depthCount = 0, finishedCount = 0;
     const pageViews = {};
     const referrerMap = {};
     const countryMap = {};
@@ -124,7 +138,15 @@ router.get('/:publicationId', requireAuth, (req, res) => {
       if (eventTypeCounts[ev.event_type] !== undefined) {
         eventTypeCounts[ev.event_type]++;
       }
-      if (ev.page_number) {
+      if (ev.event_type === 'READ_DEPTH') {
+        if (ev.page_number) {
+          depthSum += ev.page_number;
+          depthCount++;
+          if (pub.page_count && ev.page_number >= pub.page_count) finishedCount++;
+        }
+        continue;
+      }
+      if (ev.page_number && ev.event_type === 'PAGE_TURN') {
         pageViews[ev.page_number] = (pageViews[ev.page_number] || 0) + 1;
       }
       if (ev.referrer) {
@@ -144,6 +166,11 @@ router.get('/:publicationId', requireAuth, (req, res) => {
         totalEvents: rawEvents.length,
         eventTypes: eventTypeCounts,
         pageViews,
+        readDepth: {
+          sessions: depthCount,
+          averagePagesRead: depthCount ? Math.round((depthSum / depthCount) * 10) / 10 : 0,
+          finishedPercent: depthCount ? Math.round((finishedCount / depthCount) * 100) : 0
+        },
         referrers: referrerMap,
         countries: countryMap,
         recentEvents: rawEvents.slice(0, 100)

@@ -107,6 +107,18 @@ router.get('/stats', (req, res) => {
 });
 
 // -------------------------------------------------------------
+// GET /api/admin/funnel (Viewer-to-creator funnel, last 30 days)
+// -------------------------------------------------------------
+router.get('/funnel', (req, res) => {
+  try {
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
+    return res.status(200).json({ success: true, data: db.getViewerFunnel(days) });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: { code: 'FUNNEL_FAILED', message: err.message } });
+  }
+});
+
+// -------------------------------------------------------------
 // GET /api/admin/users (List All Registered Users)
 // -------------------------------------------------------------
 router.get('/users', (req, res) => {
